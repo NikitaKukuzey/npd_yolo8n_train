@@ -108,7 +108,7 @@ class TransformPipeline:
                 continue
 
             if rule.input_format == "pil":
-                transform_input: Any = Image.fromarray(current, mode="RGB")
+                transform_input: Any = Image.fromarray(current)
             elif rule.input_format == "numpy":
                 transform_input = current
             elif rule.input_format == "tensor":
