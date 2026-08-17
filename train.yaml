@@ -1,0 +1,132 @@
+defaults:
+  - _self_
+
+experiment:
+  name: yolov8n-bdd100k-zero-dce
+
+dataset:
+  # A Kaggle URL or owner/slug is downloaded when data.yaml is absent.
+  source: "https://www.kaggle.com/datasets/nikitakukuzey/nvpdyf-bdd100k"
+  root: data/nvpdyf-bdd100k
+  yaml: data.yaml
+  timeofday_csv: timeofday.csv
+  download_if_missing: true
+  force_download: false
+  allow_missing_labels: false
+
+model:
+  # Any Ultralytics detection weights/config can be selected here.
+  weights: yolov8n.pt
+  architecture: null
+  num_classes: 7
+  image_size: 640
+  freeze: []
+
+loss:
+  name: v8_detection
+  # Optional import path for a compatible custom criterion(model, **kwargs).
+  _target_: null
+  kwargs: {}
+  box_gain: 7.5
+  cls_gain: 0.5
+  dfl_gain: 1.5
+
+optimizer:
+  name: AdamW
+  lr: 0.001
+  weight_decay: 0.0005
+  betas: [0.9, 0.999]
+  momentum: 0.937
+  nesterov: true
+  exclude_bias_norm_from_weight_decay: true
+
+scheduler:
+  name: cosine
+  warmup_epochs: 3.0
+  warmup_start_factor: 0.1
+  min_lr_ratio: 0.01
+  # Used only when name=step.
+  step_size_epochs: 20
+  gamma: 0.1
+
+training:
+  device: auto
+  batch_size: 16
+  num_epochs: 100
+  num_workers: 4
+  persistent_workers: true
+  accumulate_grad_batches: 1
+  amp: true
+  gradient_clip_norm: 10.0
+  seed: 42
+  deterministic: false
+  early_stopping_patience: 20
+  resume_from: null
+
+transforms:
+  repository:
+    enabled: true
+    url: "https://github.com/Antonoof/Yandex-night-vision-Detection.git"
+    branch: model-benchmark
+    # Exact inspected revision: reproducible even if the branch later changes.
+    revision: 26b61333c8fe6bdf39aacc41fab29fdc58b09ea3
+    local_dir: .cache/Yandex-night-vision-Detection
+    auto_clone: true
+
+  # No Ultralytics augmentations are used. This is the complete transform list.
+  # For every item, apply_to can be [day], [night], or [day, night]/[all].
+  pipeline:
+    - name: zero_dce
+      enabled: true
+      _target_: transforms.ZeroDCETransform
+      apply_to: [night]
+      splits: [train, val, test]
+      probability: 1.0
+      input_format: pil
+      call_style: positional
+      kwargs:
+        weights_path: ${transforms.repository.local_dir}/zero_dce/snapshots/Epoch99.pth
+        # Keep this on CPU when num_workers > 0. For CUDA, set num_workers=0.
+        device: cpu
+        use_amp: false
+
+evaluation:
+  every_n_epochs: 1
+  # Keep test out of model selection. Add test here explicitly if required.
+  during_training_splits: [val]
+  final_splits: [train, val, test]
+  use_best_checkpoint: true
+  selection_metric: val/all/mAP50-95
+  confidence_threshold: 0.001
+  nms_iou_threshold: 0.6
+  class_agnostic_nms: false
+  multi_label: true
+  max_detections: 100
+  metric_backend: faster_coco_eval
+  metric_update_chunk_size: 256
+  # Logged for a class with no ground-truth instances in a subgroup.
+  missing_class_value: -1.0
+
+comet:
+  mode: online  # online | offline | disabled
+  api_key_env: COMET_API_KEY
+  project_name: yolov8-day-night
+  workspace: null
+  tags: [yolov8n, bdd100k, zero-dce, day-night]
+  log_every_n_optimizer_steps: 10
+  log_code: true
+  log_checkpoints: true
+  auto_output_logging: simple
+  offline_directory: comet-offline
+
+runtime:
+  log_level: INFO
+
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: outputs/${experiment.name}/${now:%Y-%m-%d_%H-%M-%S}
+  sweep:
+    dir: outputs/multirun/${experiment.name}/${now:%Y-%m-%d_%H-%M-%S}
+    subdir: ${hydra.job.num}
