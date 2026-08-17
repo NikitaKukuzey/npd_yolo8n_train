@@ -51,8 +51,8 @@ scheduler:
 
 training:
   device: auto
-  batch_size: 16
-  num_epochs: 100
+  batch_size: 32
+  num_epochs: 15
   num_workers: 4
   persistent_workers: true
   accumulate_grad_batches: 1
@@ -60,7 +60,7 @@ training:
   gradient_clip_norm: 10.0
   seed: 42
   deterministic: false
-  early_stopping_patience: 20
+  early_stopping_patience: 5
   resume_from: null
 
 transforms:
