@@ -701,7 +701,7 @@ def _letterbox(
     scale_y = resized_height / height
 
     resized = np.asarray(
-        Image.fromarray(image, mode="RGB").resize(
+        Image.fromarray(image).resize(
             (resized_width, resized_height),
             resample=Image.Resampling.BILINEAR,
         )
@@ -1100,9 +1100,19 @@ def train_one_epoch(
         scaler.unscale_(optimizer)
         max_norm = float("inf") if clip_grad_norm is None or clip_grad_norm <= 0 else clip_grad_norm
         grad_norm = torch.nn.utils.clip_grad_norm_(trainable_parameters, max_norm=max_norm)
+        scale_before = scaler.get_scale()
+
         scaler.step(optimizer)
         scaler.update()
+        scale_after = scaler.get_scale()
         optimizer.zero_grad(set_to_none=True)
+        optimizer_step_skipped = amp_enabled and scale_after < scale_before
+        if optimizer_step_skipped:
+            LOGGER.warning(
+                "AMP skipped optimizer step because gradients contained inf/NaN; "
+                "scheduler was not advanced."
+            )
+            continue
         if scheduler is not None:
             scheduler.step()
         global_step += 1
